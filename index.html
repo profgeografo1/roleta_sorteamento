@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roleta de Sorteio Rápida</title>
+    <!-- Tailwind CSS via CDN para estilização utilitária leve -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Fonte do sistema para carregamento instantâneo e zero requisições externas */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            overflow-x: hidden;
+        }
+
+        /* Otimização de renderização para o Canvas evitando consumo excessivo de GPU */
+        canvas {
+            display: block;
+            touch-action: manipulation;
+        }
+
+        /* Estilização limpa para barra de rolagem do histórico */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #e2e8f0;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Cabeçalho Simples e de Alto Contraste -->
+    <header class="bg-slate-900 text-white py-3 px-4 border-b border-slate-700">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10" stroke-width="2"></circle>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v4m0 12v4M2 12h4m12 0h4"></path>
+                </svg>
+                <h1 class="text-lg sm:text-xl font-bold tracking-tight">Roleta de Sorteio</h1>
+            </div>
+            <div class="text-xs sm:text-sm text-slate-300">
+                Itens ativos: <span id="activeCountBadge" class="font-bold text-amber-400">0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal Responsivo -->
+    <main class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- Coluna Esquerda: Configurações e Histórico (5 colunas no desktop) -->
+        <section class="lg:col-span-5 flex flex-col gap-4 bg-white p-4 sm:p-5 rounded-xl border-2 border-slate-200">
+            
+            <!-- Abas de Modo de Entrada -->
+            <div>
+                <label class="block text-sm font-bold text-slate-700 mb-2">1. Configurar Itens da Roleta</label>
+                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg border border-slate-200 mb-3">
+                    <button type="button" id="tabRange" class="py-2 px-3 text-sm font-bold rounded-md bg-slate-900 text-white transition-colors">
+                        Intervalo (1 a N)
+                    </button>
+                    <button type="button" id="tabList" class="py-2 px-3 text-sm font-bold rounded-md text-slate-700 hover:bg-slate-200 transition-colors">
+                        Lista / Nomes
+                    </button>
+                </div>
+
+                <!-- Painel Intervalo Numérico -->
+                <div id="panelRange" class="flex flex-col gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="flex-1">
+                            <label for="rangeStart" class="block text-xs font-semibold text-slate-600 mb-1">De:</label>
+                            <input type="number" id="rangeStart" value="1" min="0" max="9999" class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg text-base font-bold focus:outline-none focus:border-blue-600">
+                        </div>
+                        <div class="flex-1">
+                            <label for="rangeEnd" class="block text-xs font-semibold text-slate-600 mb-1">Até:</label>
+                            <input type="number" id="rangeEnd" value="20" min="1" max="9999" class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg text-base font-bold focus:outline-none focus:border-blue-600">
+                        </div>
+                    </div>
+                    <button type="button" id="btnApplyRange" class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold rounded-lg text-sm transition-colors">
+                        Gerar Números na Roleta
+                    </button>
+                </div>
+
+                <!-- Painel Lista Personalizada -->
+                <div id="panelList" class="hidden flex-col gap-3">
+                    <textarea id="customListInput" rows="4" placeholder="Digite um nome ou número por linha, ou separe por vírgula..." class="w-full p-3 border-2 border-slate-300 rounded-lg text-sm font-medium focus:outline-none focus:border-blue-600"></textarea>
+                    <button type="button" id="btnApplyList" class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold rounded-lg text-sm transition-colors">
+                        Atualizar Roleta com Lista
+                    </button>
+                </div>
+            </div>
+
+            <hr class="border-slate-200">
+
+            <!-- Controle de Duração do Giro -->
+            <div>
+                <div class="flex justify-between items-center mb-1">
+                    <label for="spinDuration" class="text-sm font-bold text-slate-700">2. Duração do Giro</label>
+                    <span id="durationDisplay" class="px-2.5 py-0.5 bg-slate-800 text-white text-sm font-bold rounded-md">5 segundos</span>
+                </div>
+                <input type="range" id="spinDuration" min="2" max="15" value="5" step="1" class="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                <div class="flex justify-between text-xs text-slate-500 font-medium mt-1">
+                    <span>2s (Rápido)</span>
+                    <span>8s</span>
+                    <span>15s (Longo)</span>
+                </div>
+            </div>
+
+            <hr class="border-slate-200">
+
+            <!-- Histórico e Opção de Restaurar -->
+            <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-700">Histórico de Sorteados (<span id="historyCount">0</span>)</h2>
+                    <button type="button" id="btnRestoreAll" class="text-xs font-bold text-blue-600 hover:underline disabled:opacity-40 disabled:no-underline" disabled>
+                        Restaurar Removidos
+                    </button>
+                </div>
+                <div id="historyList" class="min-h-[80px] max-h-[160px] overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap gap-1.5 content-start">
+                    <span class="text-xs text-slate-400 italic p-1">Nenhum item sorteado ainda.</span>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Coluna Direita: Área da Roleta e Botão Girar (7 colunas no desktop) -->
+        <section class="lg:col-span-7 flex flex-col items-center justify-center bg-white p-4 sm:p-6 rounded-xl border-2 border-slate-200">
+            
+            <!-- Container Responsivo do Canvas -->
+            <div id="canvasContainer" class="relative w-full max-w-[440px] aspect-square flex items-center justify-center my-2">
+                <!-- Ponteiro Indicador Fixo no Topo (SVG leve e nítido) -->
+                <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+                    <svg width="36" height="42" viewBox="0 0 36 42" fill="none">
+                        <path d="M18 42L2 8C2 4.68629 4.68629 2 8 2H28C31.3137 2 34 4.68629 34 8L18 42Z" fill="#dc2626" stroke="#ffffff" stroke-width="3"/>
+                    </svg>
+                </div>
+
+                <!-- Canvas HTML5 -->
+                <canvas id="wheelCanvas" class="w-full h-full rounded-full"></canvas>
+            </div>
+
+            <!-- Mensagem de Erro / Aviso Inline (Substitui alert()) -->
+            <div id="statusMessage" class="hidden w-full max-w-md text-center text-sm font-bold py-2 px-3 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 mb-3"></div>
+
+            <!-- Botão Principal de Ação -->
+            <div class="w-full max-w-md mt-2 flex gap-3">
+                <button type="button" id="btnSpin" class="flex-1 py-4 px-6 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:bg-slate-400 text-white font-black text-xl tracking-wide rounded-xl border-b-4 border-emerald-800 active:border-b-0 transition-all uppercase cursor-pointer">
+                    GIRAR ROLETA
+                </button>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- Modal de Resultado do Sorteio (Sem backdrop-blur pesado para performance máxima) -->
+    <div id="resultModal" class="hidden fixed inset-0 z-50 bg-slate-900/80 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl border-4 border-slate-900 p-6 text-center flex flex-col gap-5">
+            <div>
+                <span class="inline-block px-3 py-1 bg-amber-100 text-amber-900 text-xs font-black uppercase tracking-wider rounded-full border border-amber-300">
+                    Resultado Sorteado
+                </span>
+                <div id="winnerDisplay" class="mt-4 py-6 px-4 bg-slate-100 rounded-xl border-2 border-slate-300 text-4xl sm:text-5xl font-black text-slate-900 break-words">
+                    --
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <!-- Botão Proeminente para Remover da Próxima Rodada -->
+                <button type="button" id="btnRemoveWinner" class="w-full py-3.5 px-4 bg-red-600 hover:bg-red-700 active:bg-red-800 text-white font-bold text-base rounded-xl border-b-4 border-red-800 active:border-b-0 transition-all cursor-pointer">
+                    Remover da próxima rodada
+                </button>
+
+                <!-- Botão Secundário para Manter na Roleta -->
+                <button type="button" id="btnKeepWinner" class="w-full py-3 px-4 bg-slate-200 hover:bg-slate-300 active:bg-slate-400 text-slate-900 font-bold text-sm rounded-xl transition-colors cursor-pointer">
+                    Manter na roleta e fechar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Aplicação de Roleta Leve - Otimizada para Chromebooks Low Specs
+         * Zero dependências externas de JS, sem sombras pesadas no Canvas e renderização via requestAnimationFrame.
+         */
+        (function() {
+            // --- Estado da Aplicação ---
+            let allInitialItems = []; // Guarda a configuração original para permitir restauração
+            let activeItems = [];     // Itens atualmente na roleta
+            let historyItems = [];    // Histórico de itens sorteados
+            let currentWinnerIndex = -1;
+
+            // Variáveis de física e animação da roleta
+            let currentAngle = 0;     // Ângulo atual em radianos
+            let isSpinning = false;
+            let spinStartTime = 0;
+            let spinDurationMs = 5000;
+            let startAngle = 0;
+            let targetAngle = 0;
+            let animationFrameId = null;
+
+            // Paleta de cores de alto contraste (sem transparências ou gradientes pesados)
+            const SLICE_COLORS = [
+                '#2563eb', // Azul
+                '#059669', // Verde Esmeralda
+                '#d97706', // Âmbar Escuro
+                '#dc2626', // Vermelho
+                '#7c3aed', // Roxo
+                '#0891b2', // Ciano Escuro
+                '#db2777', // Rosa Escuro
+                '#4f46e5'  // Índigo
+            ];
+
+            // --- Referências do DOM ---
+            const canvas = document.getElementById('wheelCanvas');
+            const ctx = canvas.getContext('2d', { alpha: false }); // alpha: false melhora performance em hardware fraco
+            const canvasContainer = document.getElementById('canvasContainer');
+
+            const tabRange = document.getElementById('tabRange');
+            const tabList = document.getElementById('tabList');
+            const panelRange = document.getElementById('panelRange');
+            const panelList = document.getElementById('panelList');
+
+            const rangeStartInput = document.getElementById('rangeStart');
+            const rangeEndInput = document.getElementById('rangeEnd');
+            const btnApplyRange = document.getElementById('btnApplyRange');
+
+            const customListInput = document.getElementById('customListInput');
+            const btnApplyList = document.getElementById('btnApplyList');
+
+            const spinDurationInput = document.getElementById('spinDuration');
+            const durationDisplay = document.getElementById('durationDisplay');
+
+            const btnSpin = document.getElementById('btnSpin');
+            const activeCountBadge = document.getElementById('activeCountBadge');
+            const statusMessage = document.getElementById('statusMessage');
+
+            const historyList = document.getElementById('historyList');
+            const historyCount = document.getElementById('historyCount');
+            const btnRestoreAll = document.getElementById('btnRestoreAll');
+
+            const resultModal = document.getElementById('resultModal');
+            const winnerDisplay = document.getElementById('winnerDisplay');
+            const btnRemoveWinner = document.getElementById('btnRemoveWinner');
+            const btnKeepWinner = document.getElementById('btnKeepWinner');
+
+            // --- Inicialização ---
+            function init() {
+                setupEventListeners();
+                generateFromRange();
+                resizeCanvas();
+            }
+
+            // --- Gerenciamento de Eventos ---
+            function setupEventListeners() {
+                // Alternância de abas
+                tabRange.addEventListener('click', () => switchTab('range'));
+                tabList.addEventListener('click', () => switchTab('list'));
+
+                // Aplicação de dados
+                btnApplyRange.addEventListener('click', generateFromRange);
+                btnApplyList.addEventListener('click', generateFromList);
+
+                // Controle de duração
+                spinDurationInput.addEventListener('input', (e) => {
+                    const sec = parseInt(e.target.value, 10);
+                    spinDurationMs = sec * 1000;
+                    durationDisplay.textContent = `${sec} segundo${sec > 1 ? 's' : ''}`;
+                });
+
+                // Ação de girar
+                btnSpin.addEventListener('click', startSpin);
+
+                // Ações do Modal de Resultado
+                btnRemoveWinner.addEventListener('click', handleRemoveWinner);
+                btnKeepWinner.addEventListener('click', handleKeepWinner);
+
+                // Restaurar itens removidos
+                btnRestoreAll.addEventListener('click', restoreAllItems);
+
+                // Redimensionamento responsivo do Canvas
+                window.addEventListener('resize', resizeCanvas);
+            }
+
+            // --- Funções de Interface e Dados ---
+            function switchTab(mode) {
+                if (isSpinning) return;
+                if (mode === 'range') {
+                    tabRange.className = 'py-2 px-3 text-sm font-bold rounded-md bg-slate-900 text-white transition-colors';
+                    tabList.className = 'py-2 px-3 text-sm font-bold rounded-md text-slate-700 hover:bg-slate-200 transition-colors';
+                    panelRange.classList.remove('hidden');
+                    panelRange.classList.add('flex');
+                    panelList.classList.add('hidden');
+                    panelList.classList.remove('flex');
+                } else {
+                    tabList.className = 'py-2 px-3 text-sm font-bold rounded-md bg-slate-900 text-white transition-colors';
+                    tabRange.className = 'py-2 px-3 text-sm font-bold rounded-md text-slate-700 hover:bg-slate-200 transition-colors';
+                    panelList.classList.remove('hidden');
+                    panelList.classList.add('flex');
+                    panelRange.classList.add('hidden');
+                    panelRange.classList.remove('flex');
+                }
+            }
+
+            function showStatus(msg) {
+                if (!msg) {
+                    statusMessage.classList.add('hidden');
+                    statusMessage.textContent = '';
+                    return;
+                }
+                statusMessage.textContent = msg;
+                statusMessage.classList.remove('hidden');
+            }
+
+            function generateFromRange() {
+                if (isSpinning) return;
+                let start = parseInt(rangeStartInput.value, 10);
+                let end = parseInt(rangeEndInput.value, 10);
+
+                if (isNaN(start) || isNaN(end)) {
+                    showStatus('Por favor, insira números válidos.');
+                    return;
+                }
+                if (start > end) {
+                    [start, end] = [end, start]; // Inverte automaticamente se o inicial for maior
+                    rangeStartInput.value = start;
+                    rangeEndInput.value = end;
+                }
+
+                const total = end - start + 1;
+                if (total > 500) {
+                    showStatus('Limite máximo de 500 itens para manter a fluidez no Chromebook.');
+                    end = start + 499;
+                    rangeEndInput.value = end;
+                } else {
+                    showStatus('');
+                }
+
+                const items = [];
+                for (let i = start; i <= end; i++) {
+                    items.push(String(i));
+                }
+
+                setWheelItems(items);
+            }
+
+            function generateFromList() {
+                if (isSpinning) return;
+                const rawText = customListInput.value.trim();
+                if (!rawText) {
+                    showStatus('Digite pelo menos 1 item na lista.');
+                    return;
+                }
+
+                // Separa por quebra de linha ou vírgula e limpa espaços vazios
+                const items = rawText
+                    .split(/[\n,]+/)
+                    .map(item => item.trim())
+                    .filter(item => item.length > 0);
+
+                if (items.length === 0) {
+                    showStatus('Nenhum item válido encontrado.');
+                    return;
+                }
+
+                if (items.length > 500) {
+                    showStatus('Apenas os primeiros 500 itens foram carregados.');
+                    items.length = 500;
+                } else {
+                    showStatus('');
+                }
+
+                setWheelItems(items);
+            }
+
+            function setWheelItems(items) {
+                allInitialItems = [...items];
+                activeItems = [...items];
+                historyItems = [];
+                currentAngle = 0;
+                updateUIState();
+                drawWheel();
+            }
+
+            function restoreAllItems() {
+                if (isSpinning || allInitialItems.length === 0) return;
+                activeItems = [...allInitialItems];
+                historyItems = [];
+                showStatus('Todos os itens foram restaurados na roleta.');
+                updateUIState();
+                drawWheel();
+            }
+
+            function updateUIState() {
+                activeCountBadge.textContent = activeItems.length;
+                historyCount.textContent = historyItems.length;
+
+                // Habilita botão de restaurar se houver diferença entre inicial e ativo
+                btnRestoreAll.disabled = (activeItems.length === allInitialItems.length && historyItems.length === 0);
+
+                // Desabilita botão de girar se não houver itens suficientes
+                if (activeItems.length === 0) {
+                    btnSpin.disabled = true;
+                    btnSpin.textContent = 'ROLETA VAZIA';
+                } else {
+                    btnSpin.disabled = isSpinning;
+                    btnSpin.textContent = isSpinning ? 'GIRANDO...' : 'GIRAR ROLETA';
+                }
+
+                // Atualiza lista visual do histórico
+                if (historyItems.length === 0) {
+                    historyList.innerHTML = '<span class="text-xs text-slate-400 italic p-1">Nenhum item sorteado ainda.</span>';
+                } else {
+                    historyList.innerHTML = historyItems.map((entry, idx) => {
+                        const badgeClass = entry.removed
+                            ? 'bg-red-100 text-red-800 border-red-300 line-through'
+                            : 'bg-slate-200 text-slate-800 border-slate-300';
+                        return `<span class="px-2 py-0.5 text-xs font-bold rounded border ${badgeClass}" title="${entry.removed ? 'Removido' : 'Mantido'}">${idx + 1}º: ${escapeHtml(entry.value)}</span>`;
+                    }).join('');
+                }
+            }
+
+            // Previne XSS simples ao exibir textos customizados
+            function escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+
+            // --- Renderização Otimizada no Canvas ---
+            function resizeCanvas() {
+                const size = canvasContainer.clientWidth;
+                if (size <= 0) return;
+
+                // Limita devicePixelRatio a no máximo 1.5 para evitar sobrecarga em telas Retina/HiDPI de Chromebooks fracos
+                const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+                canvas.width = size * dpr;
+                canvas.height = size * dpr;
+
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                drawWheel();
+            }
+
+            function drawWheel() {
+                const size = canvasContainer.clientWidth;
+                if (size <= 0) return;
+
+                const centerX = size / 2;
+                const centerY = size / 2;
+                const radius = (size / 2) - 6;
+
+                // Fundo sólido branco (necessário pois alpha: false está ativado)
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, size, size);
+
+                const count = activeItems.length;
+
+                // Estado vazio
+                if (count === 0) {
+                    ctx.beginPath();
+                    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.fill();
+                    ctx.lineWidth = 4;
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#475569';
+                    ctx.font = 'bold 16px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('Sem itens na roleta', centerX, centerY);
+                    return;
+                }
+
+                const sliceAngle = (Math.PI * 2) / count;
+
+                // Ajuste dinâmico do tamanho da fonte conforme quantidade de fatias
+                let fontSize = 18;
+                if (count > 80) fontSize = 9;
+                else if (count > 40) fontSize = 11;
+                else if (count > 20) fontSize = 14;
+                else if (count > 10) fontSize = 16;
+
+                ctx.font = `bold ${fontSize}px sans-serif`;
+                ctx.textBaseline = 'middle';
+
+                for (let i = 0; i < count; i++) {
+                    const startA = currentAngle + (i * sliceAngle);
+                    const endA = startA + sliceAngle;
+
+                    // Desenha fatia
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.arc(centerX, centerY, radius, startA, endA);
+                    ctx.closePath();
+
+                    // Evita que a última fatia tenha a mesma cor da primeira quando count % colors === 1
+                    let colorIndex = i % SLICE_COLORS.length;
+                    if (i === count - 1 && count > 1 && colorIndex === 0) {
+                        colorIndex = 1;
+                    }
+                    ctx.fillStyle = SLICE_COLORS[colorIndex];
+                    ctx.fill();
+
+                    // Borda fina entre fatias apenas se houver <= 120 itens (evita borrão visual)
+                    if (count <= 120) {
+                        ctx.lineWidth = 1.5;
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.stroke();
+                    }
+
+                    // Desenha o texto da fatia se houver espaço legível
+                    if (count <= 150) {
+                        ctx.save();
+                        ctx.translate(centerX, centerY);
+                        ctx.rotate(startA + sliceAngle / 2);
+
+                        ctx.fillStyle = '#ffffff';
+                        ctx.textAlign = 'right';
+
+                        // Trunca textos muito longos para caber no raio
+                        let label = activeItems[i];
+                        if (label.length > 16) {
+                            label = label.substring(0, 14) + '..';
+                        }
+
+                        ctx.fillText(label, radius - 14, 0);
+                        ctx.restore();
+                    }
+                }
+
+                // Borda externa da roleta
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+
+                // Miolo central decorativo simples
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, Math.max(14, radius * 0.11), 0, Math.PI * 2);
+                ctx.fillStyle = '#0f172a';
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+            }
+
+            // --- Lógica do Giro e Easing ---
+            function startSpin() {
+                if (isSpinning || activeItems.length === 0) return;
+
+                // Se houver apenas 1 item, sorteia imediatamente sem girar infinitamente
+                if (activeItems.length === 1) {
+                    currentWinnerIndex = 0;
+                    openResultModal(activeItems[0]);
+                    return;
+                }
+
+                isSpinning = true;
+                showStatus('');
+                updateUIState();
+
+                // Bloqueia inputs durante o giro
+                setControlsDisabled(true);
+
+                spinStartTime = performance.now();
+                startAngle = currentAngle % (Math.PI * 2);
+
+                // Calcula voltas completas proporcionais à duração + ângulo aleatório final
+                const durationSec = spinDurationMs / 1000;
+                const extraSpins = Math.max(4, Math.round(durationSec * 1.8));
+                const randomOffset = Math.random() * Math.PI * 2;
+
+                targetAngle = startAngle + (extraSpins * Math.PI * 2) + randomOffset;
+
+                animationFrameId = requestAnimationFrame(animateSpin);
+            }
+
+            // Função de desaceleração suave (Ease-Out Quartic)
+            function easeOutQuart(t) {
+                return 1 - Math.pow(1 - t, 4);
+            }
+
+            function animateSpin(now) {
+                const elapsed = now - spinStartTime;
+                const progress = Math.min(elapsed / spinDurationMs, 1);
+                const easedProgress = easeOutQuart(progress);
+
+                currentAngle = startAngle + (targetAngle - startAngle) * easedProgress;
+                drawWheel();
+
+                if (progress < 1) {
+                    animationFrameId = requestAnimationFrame(animateSpin);
+                } else {
+                    finishSpin();
+                }
+            }
+
+            function finishSpin() {
+                isSpinning = false;
+                setControlsDisabled(false);
+                currentAngle = currentAngle % (Math.PI * 2);
+
+                // Calcula qual fatia parou sob o ponteiro no topo (-PI/2 ou 3*PI/2)
+                const count = activeItems.length;
+                const sliceAngle = (Math.PI * 2) / count;
+                const pointerAngle = (Math.PI * 1.5); // 270 graus (topo do círculo)
+
+                // Normaliza a diferença angular
+                let relativeAngle = (pointerAngle - currentAngle) % (Math.PI * 2);
+                if (relativeAngle < 0) {
+                    relativeAngle += Math.PI * 2;
+                }
+
+                currentWinnerIndex = Math.floor(relativeAngle / sliceAngle) % count;
+                const winnerValue = activeItems[currentWinnerIndex];
+
+                updateUIState();
+                openResultModal(winnerValue);
+            }
+
+            function setControlsDisabled(disabled) {
+                btnApplyRange.disabled = disabled;
+                btnApplyList.disabled = disabled;
+                spinDurationInput.disabled = disabled;
+                btnRestoreAll.disabled = disabled || (activeItems.length === allInitialItems.length && historyItems.length === 0);
+            }
+
+            // --- Controle do Modal de Resultado ---
+            function openResultModal(winnerText) {
+                winnerDisplay.textContent = winnerText;
+                resultModal.classList.remove('hidden');
+                // Foca no botão principal de remover para agilizar uso via teclado/Enter
+                btnRemoveWinner.focus();
+            }
+
+            function closeResultModal() {
+                resultModal.classList.add('hidden');
+            }
+
+            function handleRemoveWinner() {
+                if (currentWinnerIndex >= 0 && currentWinnerIndex < activeItems.length) {
+                    const removedValue = activeItems[currentWinnerIndex];
+                    // Adiciona ao histórico marcado como removido
+                    historyItems.push({ value: removedValue, removed: true });
+                    // Remove da lista ativa
+                    activeItems.splice(currentWinnerIndex, 1);
+                }
+                currentWinnerIndex = -1;
+                closeResultModal();
+                updateUIState();
+                drawWheel();
+            }
+
+            function handleKeepWinner() {
+                if (currentWinnerIndex >= 0 && currentWinnerIndex < activeItems.length) {
+                    const keptValue = activeItems[currentWinnerIndex];
+                    // Adiciona ao histórico marcado como mantido
+                    historyItems.push({ value: keptValue, removed: false });
+                }
+                currentWinnerIndex = -1;
+                closeResultModal();
+                updateUIState();
+            }
+
+            // Inicia a aplicação quando o DOM estiver pronto
+            window.addEventListener('DOMContentLoaded', init);
+        })();
+    </script>
+</body>
+</html>
