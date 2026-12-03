@@ -1,0 +1,37 @@
+name: Gerar Executavel Windows (.exe)
+
+on:
+  push:
+    paths:
+      - 'roleta_sorteio.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar PyInstaller
+        run: pip install pyinstaller
+
+      - name: Compilar Roleta_Sorteio_RSR.exe
+        run: pyinstaller --onefile --windowed --name "Roleta_Sorteio_RSR" roleta_sorteio.py
+
+      - name: Publicar .exe nos Releases do GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0
+          name: Roleta de Sorteio v1.0 (Windows .exe)
+          body: Executável oficial gerado automaticamente.
+          files: dist/Roleta_Sorteio_RSR.exe
